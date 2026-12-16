@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>FaceID — Распознавание лиц</title>
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+
+  <div id="loader" class="loader-overlay">
+    <div class="loader-box">
+      <div class="spinner"></div>
+      <div id="loader-text">Загрузка нейросетей…</div>
+      <div id="loader-progress" class="loader-progress"></div>
+      <button id="loader-retry" class="btn primary hidden" style="margin-top:16px">Повторить</button>
+    </div>
+  </div>
+
+  <header class="header">
+    <div class="header-inner">
+      <div class="logo">FaceID</div>
+      <nav class="tabs">
+        <button class="tab active" data-tab="recognize">🔍 Распознать</button>
+        <button class="tab" data-tab="add">➕ Добавить</button>
+        <button class="tab" data-tab="database">🗂 База</button>
+        <button class="tab" data-tab="settings">⚙️ Настройки</button>
+      </nav>
+      <div class="status" id="status">
+        <span class="status-dot"></span>
+        <span id="status-text">Загрузка…</span>
+      </div>
+    </div>
+  </header>
+
+  <main class="main">
+
+    <section id="tab-recognize" class="tab-content active">
+      <div class="panel">
+        <h2>Распознать по фото</h2>
+        <p class="subtitle">Загрузите фото — найдём лица и сравним с базой</p>
+
+        <div class="btn-row">
+          <button id="cam-open" class="btn primary">📹 Камера</button>
+          <span class="spacer"></span>
+          <span class="threshold-badge" id="current-threshold">порог: 0.50</span>
+        </div>
+
+        <div class="drop-zone" id="drop-zone" tabindex="0" role="button">
+          <div class="drop-icon">🖼️</div>
+          <div class="drop-title">Перетащите фото или кликните</div>
+          <div class="drop-hint">JPG, PNG, WEBP</div>
+          <input type="file" id="photo-input" accept="image/*" hidden>
+        </div>
+
+        <div id="recognize-loading" class="empty-block hidden">
+          <div class="spinner-sm"></div> Обработка…
+        </div>
+
+        <div id="cam-wrap" class="video-wrap hidden">
+          <video id="cam-video" playsinline muted autoplay></video>
+          <div class="cam-controls">
+            <button id="cam-capture" class="btn success">📸 Снять и распознать</button>
+            <button id="cam-close" class="btn danger">✕ Закрыть</button>
+          </div>
+        </div>
+
+        <div class="result-view hidden" id="result-view">
+          <div class="photo-viewer">
+            <canvas id="photo-canvas"></canvas>
+          </div>
+          <aside class="faces-panel">
+            <div class="faces-head">
+              <span>Найдено лиц</span>
+              <span class="pill" id="faces-count">0</span>
+            </div>
+            <div class="photo-meta" id="photo-meta"></div>
+            <div class="faces-list" id="faces-list"></div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <section id="tab-add" class="tab-content">
+      <div class="panel">
+        <h2>Добавить человека</h2>
+        <p class="subtitle">
+          Загрузите <b>5–7 качественных фото</b> с разных ракурсов. Минимум 3.
+        </p>
+
+        <div class="form-group">
+          <label for="add-name">Имя</label>
+          <input type="text" id="add-name" placeholder="Иванов Иван" maxlength="120">
+        </div>
+
+        <div class="btn-row">
+          <button id="add-cam-open" class="btn primary">📹 Снять с камеры</button>
+          <label class="btn file-btn">
+            📁 Загрузить фото
+            <input type="file" id="add-files" accept="image/*" multiple hidden>
+          </label>
+        </div>
+
+        <div id="add-cam-wrap" class="video-wrap hidden">
+          <video id="add-cam-video" playsinline muted autoplay></video>
+          <div class="cam-controls">
+            <button id="add-cam-capture" class="btn success">📸 Захватить</button>
+            <button id="add-cam-close" class="btn danger">✕ Закрыть</button>
+          </div>
+        </div>
+
+        <div id="add-preview" class="files-preview"></div>
+
+        <div class="btn-row">
+          <button id="add-submit" class="btn success" disabled>💾 Сохранить</button>
+          <button id="add-reset" class="btn">↺ Сбросить</button>
+        </div>
+
+        <div id="add-result" class="result-box hidden"></div>
+      </div>
+    </section>
+
+    <section id="tab-database" class="tab-content">
+      <div class="panel">
+        <h2>База данных</h2>
+        <p class="subtitle">
+          Записей: <b id="db-count">0</b> ·
+          дескрипторов: <b id="db-emb-count">0</b>
+        </p>
+
+        <div class="btn-row">
+          <button id="db-refresh" class="btn primary">🔄 Обновить</button>
+          <button id="db-export" class="btn">📤 Скачать JSON</button>
+          <button id="db-clear" class="btn danger">🗑 Очистить всё</button>
+        </div>
+
+        <div class="json-drop" id="json-drop" tabindex="0" role="button">
+          <div class="json-drop-icon">📥</div>
+          <div class="json-drop-title">Перетащите JSON сюда для импорта</div>
+          <div class="json-drop-hint">
+            или кликните · принимается наш формат и базы из FaceID v5<br>
+            <b>Фото из JSON пересоберутся в эмбеддинги автоматически</b>
+          </div>
+          <input type="file" id="db-import" accept=".json,application/json" hidden>
+        </div>
+
+        <div id="import-result" class="import-result hidden"></div>
+
+        <input type="text" id="db-search" class="search-input" placeholder="🔍 Поиск по имени…">
+
+        <div id="db-list" class="db-grid"></div>
+      </div>
+    </section>
+
+    <section id="tab-settings" class="tab-content">
+      <div class="panel">
+        <h2>Настройки</h2>
+
+        <div class="form-group">
+          <label>Порог распознавания: <span id="val-threshold" class="val">0.50</span></label>
+          <input type="range" id="set-threshold" min="0.35" max="0.65" step="0.01" value="0.50">
+          <small>
+            <b>Меньше</b> — строже (дистанция меньше = ближе лица).<br>
+            <b>0.45</b> — очень строго · <b>0.50</b> — рекомендуется · <b>0.55–0.60</b> — мягко
+          </small>
+        </div>
+
+        <div class="form-group">
+          <label>Минимум фото при enroll: <span id="val-minphotos" class="val">3</span></label>
+          <input type="range" id="set-minphotos" min="1" max="7" step="1" value="3">
+        </div>
+
+        <div class="info-box">
+          <strong>ℹ️ О системе</strong>
+          <p>• <b>Движок:</b> face-api.js (dlib ResNet-34, 128-мерные эмбеддинги)</p>
+          <p>• <b>Хранилище:</b> IndexedDB в браузере (не теряется между визитами)</p>
+          <p>• <b>Модели:</b> загружаются с CDN при первом визите, потом кэшируются</p>
+          <p>• <b>Офлайн:</b> после первого визита всё работает без интернета</p>
+          <p>• <b>Данные:</b> никуда не отправляются — всё локально в вашем браузере</p>
+        </div>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="toast" class="toast"></div>
+  <script src="app.js"></script>
+</body>
+</html>
